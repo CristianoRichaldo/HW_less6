@@ -1,3 +1,27 @@
-from django.shortcuts import render
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-# Create your views here.
+from .serializers import RegisterSerializer 
+from .tasks import send_welcome_email_task
+
+
+class RegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+
+        send_welcome_email_task.delay(user.email, user.username)
+
+        return Response(
+            {
+                "id": user.pk,
+                "email": user.email,
+                "username": user.username,
+            },
+            status=status.HTTP_201_CREATED,
+        )
